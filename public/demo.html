@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Writing Detector</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #f5f5f5;
+            color: #333;
+            line-height: 1.6;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        header {
+            background: #000;
+            color: #fff;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+        header h1 { font-size: 24px; margin-bottom: 5px; }
+        header p { font-size: 14px; opacity: 0.8; }
+        
+        .card {
+            background: #fff;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        .card h2 {
+            font-size: 18px;
+            margin-bottom: 15px;
+            color: #000;
+        }
+        
+        textarea {
+            width: 100%;
+            min-height: 200px;
+            padding: 12px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-family: monospace;
+            font-size: 14px;
+            resize: vertical;
+        }
+        textarea:focus {
+            outline: none;
+            border-color: #000;
+        }
+        
+        .btn {
+            display: inline-block;
+            padding: 10px 20px;
+            background: #000;
+            color: #fff;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            margin-top: 10px;
+        }
+        .btn:hover { background: #333; }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        
+        .btn-secondary {
+            background: #fff;
+            color: #000;
+            border: 1px solid #000;
+        }
+        .btn-secondary:hover { background: #f5f5f5; }
+        
+        .btn-success {
+            background: #22c55e;
+            color: #fff;
+        }
+        .btn-success:hover { background: #16a34a; }
+        
+        .score-display {
+            text-align: center;
+            padding: 30px;
+        }
+        .score-number {
+            font-size: 72px;
+            font-weight: bold;
+            line-height: 1;
+        }
+        .score-label {
+            font-size: 18px;
+            margin-top: 10px;
+        }
+        .score-bar {
+            width: 100%;
+            height: 12px;
+            background: #eee;
+            border-radius: 6px;
+            margin-top: 20px;
+            overflow: hidden;
+        }
+        .score-bar-fill {
+            height: 100%;
+            border-radius: 6px;
+            transition: width 0.5s;
+        }
+        
+        .finding {
+            padding: 12px;
+            border-radius: 6px;
+            margin-bottom: 8px;
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+        }
+        .finding-severity {
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: bold;
+            text-transform: uppercase;
+            white-space: nowrap;
+        }
+        .severity-high { background: #fee; color: #c00; }
+        .severity-medium { background: #ffeaa7; color: #b37400; }
+        .severity-low { background: #f0f0f0; color: #666; }
+        .finding-content { flex: 1; }
+        .finding-title { font-weight: 600; margin-bottom: 2px; }
+        .finding-desc { font-size: 13px; color: #666; }
+        .finding-matches { margin-top: 6px; }
+        .match-tag {
+            display: inline-block;
+            padding: 2px 8px;
+            background: #fee;
+            color: #c00;
+            border-radius: 4px;
+            font-size: 12px;
+            margin: 2px;
+        }
+        
+        .change-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 0;
+            font-size: 14px;
+            border-bottom: 1px solid #f0f0f0;
+        }
+        .change-original {
+            text-decoration: line-through;
+            color: #c00;
+            background: #fee;
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+        .change-arrow { color: #999; }
+        .change-new {
+            color: #080;
+            background: #efe;
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+        .change-count {
+            font-size: 12px;
+            color: #999;
+        }
+        
+        .diff-view {
+            font-family: monospace;
+            font-size: 14px;
+            line-height: 1.8;
+            padding: 15px;
+            background: #f8f8f8;
+            border-radius: 6px;
+            overflow-x: auto;
+            white-space: pre-wrap;
+        }
+        .diff-removed { background: #fee; color: #c00; text-decoration: line-through; }
+        .diff-added { background: #efe; color: #080; }
+        
+        .hidden { display: none; }
+        
+        .actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+            flex-wrap: wrap;
+        }
+        
+        .word-count {
+            text-align: right;
+            font-size: 13px;
+            color: #999;
+            margin-top: 5px;
+        }
+        
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+        }
+        .loading.active {
+            display: block;
+        }
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #000;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 10px;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .download-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+        }
+        
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: #000;
+            color: #fff;
+            padding: 12px 20px;
+            border-radius: 6px;
+            font-size: 14px;
+            z-index: 1000;
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+        }
+        .toast.show {
+            opacity: 1;
+        }
+        
+        .stats-bar {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 15px;
+            font-size: 13px;
+            color: #666;
+        }
+        .stats-bar span {
+            background: #f0f0f0;
+            padding: 4px 10px;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="container">
+            <h1>AI Writing Detector</h1>
+            <p>Pattern-level detection. Not just another AI classifier.</p>
+        </div>
+    </header>
+    
+    <div class="container">
+        <!-- Input -->
+        <div class="card">
+            <h2>Paste your text</h2>
+            <textarea id="input" placeholder="Paste text from ChatGPT, Claude, or any AI writer here..."></textarea>
+            <div class="word-count"><span id="wordCount">0</span> words</div>
+            <div class="stats-bar">
+                <span id="patternCount">0 patterns</span>
+                <span id="aiWordCount">0 AI words</span>
+            </div>
+            <div class="actions">
+                <button class="btn" id="auditBtn" onclick="runAudit()">Audit Text</button>
+                <button class="btn btn-secondary" onclick="loadSample()">Try Sample</button>
+                <button class="btn btn-secondary" onclick="clearText()">Clear</button>
+            </div>
+            <div class="loading" id="loading">
+                <div class="spinner"></div>
+                <div>Analyzing text patterns...</div>
+            </div>
+        </div>
+        
+        <!-- Results -->
+        <div id="results" class="hidden">
+            <!-- Score -->
+            <div class="card">
+                <div class="score-display">
+                    <div class="score-number" id="score">0</div>
+                    <div class="score-label" id="scoreLabel">-</div>
+                    <div class="score-bar">
+                        <div class="score-bar-fill" id="scoreBar"></div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Findings -->
+            <div class="card">
+                <h2>Detected Patterns (<span id="findingCount">0</span>)</h2>
+                <div id="findings"></div>
+            </div>
+            
+            <!-- Changes -->
+            <div class="card" id="changesCard">
+                <h2>Replacements Made (<span id="changeCount">0</span>)</h2>
+                <div id="changes"></div>
+            </div>
+            
+            <!-- Rewritten -->
+            <div class="card">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+                    <h2>Rewritten Text</h2>
+                    <div class="download-actions">
+                        <button class="btn btn-secondary" onclick="copyRewritten()">Copy</button>
+                        <button class="btn btn-success" onclick="downloadRewritten()">Download .txt</button>
+                    </div>
+                </div>
+                <div class="diff-view" id="rewritten"></div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="toast" id="toast"></div>
+    
+    <script>
+        // ==================== ENGINE (INLINED) ====================
+        
+        const AI_PATTERNS = [
+            {
+                category: 'hollow_intensifiers',
+                description: 'Intensifiers that don\'t add meaning (very, really, quite)',
+                severity: 'low',
+                type: 'word_list',
+                patterns: ['very', 'really', 'quite', 'rather', 'fairly', 'extremely', 'incredibly', 'remarkably', 'particularly', 'especially'],
+                maxAllowed: 2
+            },
+            {
+                category: 'formulaic_transitions',
+                description: 'Overused transition phrases',
+                severity: 'medium',
+                type: 'word_list',
+                patterns: ['in conclusion', 'furthermore', 'moreover', 'additionally', 'in addition', 'consequently', 'as a result', 'therefore', 'thus', 'hence'],
+                maxAllowed: 1
+            },
+            {
+                category: 'em_dash_overuse',
+                description: 'More than 3 em dashes per 500 words',
+                severity: 'medium',
+                type: 'regex',
+                regex: /\u2014/g,
+                threshold: 3
+            },
+            {
+                category: 'ai_fillers',
+                description: 'Common AI-generated filler words',
+                severity: 'high',
+                type: 'word_list',
+                patterns: ['delve', 'tapestry', 'landscape', 'navigate', 'robust', 'dynamic', 'seamless', 'holistic', 'comprehensive', 'multifaceted', 'intricate', 'leverage', 'utilize', 'facilitate', 'foster', 'cultivate', 'pivotal', 'crucial', 'paramount', 'integral'],
+                maxAllowed: 0
+            },
+            {
+                category: 'hedging_language',
+                description: 'Hedging phrases that weaken writing',
+                severity: 'medium',
+                type: 'word_list',
+                patterns: ['it is important to note', 'it should be noted', 'it is worth noting', 'it is essential to understand', 'it is crucial to recognize', 'one could argue', 'some might say'],
+                maxAllowed: 0
+            },
+            {
+                category: 'perfect_grammar',
+                description: 'Suspiciously perfect grammar (no contractions)',
+                severity: 'low',
+                type: 'metric',
+                threshold: 0.95
+            },
+            {
+                category: 'repetitive_structure',
+                description: 'Sentences start with similar patterns',
+                severity: 'medium',
+                type: 'metric',
+                threshold: 0.4
+            },
+            {
+                category: 'uniform_paragraphs',
+                description: 'Paragraphs are too similar in length',
+                severity: 'low',
+                type: 'metric',
+                threshold: 0.25
+            },
+            {
+                category: 'buzzword_density',
+                description: 'Corporate buzzwords and jargon',
+                severity: 'medium',
+                type: 'word_list',
+                patterns: ['synergy', 'paradigm', 'ecosystem', 'stakeholder', 'deliverables', 'actionable', 'scalable', 'sustainable', 'innovative', 'disruptive', 'optimization', 'streamline', 'alignment', 'bandwidth', 'circle back', 'move the needle', 'boil the ocean'],
+                maxAllowed: 2
+            },
+            {
+                category: 'passive_voice',
+                description: 'Excessive passive voice constructions',
+                severity: 'low',
+                type: 'regex',
+                regex: /\b(is|are|was|were|been|being|has been|have been|had been)\s+\w+ed\b/gi,
+                threshold: 5
+            },
+            {
+                category: 'unnecessary_adverbs',
+                description: 'Adverbs ending in -ly that add no value',
+                severity: 'low',
+                type: 'regex',
+                regex: /\b\w+ly\b/g,
+                threshold: 8
+            },
+            {
+                category: 'generic_openers',
+                description: 'Generic paragraph openers',
+                severity: 'medium',
+                type: 'word_list',
+                patterns: ['in todays world', 'in recent years', 'with the advent of', 'in the modern era', 'as we know', 'it goes without saying', 'needless to say', 'at the end of the day'],
+                maxAllowed: 0
+            },
+            {
+                category: 'listicle_format',
+                description: 'Excessive numbered lists or bullet points',
+                severity: 'low',
+                type: 'regex',
+                regex: /^\s*(\d+\.|[-\*]\s)/gm,
+                threshold: 10
+            }
+        ];
+
+        const REPLACEMENT_TABLE = [
+            { ai: 'delve', human: 'explore' },
+            { ai: 'delving', human: 'exploring' },
+            { ai: 'tapestry', human: 'mix' },
+            { ai: 'landscape', human: 'scene' },
+            { ai: 'navigate', human: 'handle' },
+            { ai: 'navigating', human: 'handling' },
+            { ai: 'robust', human: 'strong' },
+            { ai: 'dynamic', human: 'changing' },
+            { ai: 'seamless', human: 'smooth' },
+            { ai: 'holistic', human: 'full' },
+            { ai: 'comprehensive', human: 'full' },
+            { ai: 'exhaustive', human: 'full' },
+            { ai: 'multifaceted', human: 'many-sided' },
+            { ai: 'intricate', human: 'complex' },
+            { ai: 'leverage', human: 'use' },
+            { ai: 'leveraging', human: 'using' },
+            { ai: 'utilize', human: 'use' },
+            { ai: 'utilizing', human: 'using' },
+            { ai: 'facilitate', human: 'help' },
+            { ai: 'foster', human: 'grow' },
+            { ai: 'cultivate', human: 'grow' },
+            { ai: 'pivotal', human: 'key' },
+            { ai: 'crucial', human: 'key' },
+            { ai: 'paramount', human: 'key' },
+            { ai: 'integral', human: 'key' },
+            { ai: 'endeavor', human: 'try' },
+            { ai: 'strive', human: 'try' },
+            { ai: 'underscore', human: 'show' },
+            { ai: 'highlight', human: 'show' },
+            { ai: 'illustrate', human: 'show' },
+            { ai: 'demonstrate', human: 'show' },
+            { ai: 'elucidate', human: 'explain' },
+            { ai: 'shed light on', human: 'explain' },
+            { ai: 'in the realm of', human: 'in' },
+            { ai: 'in the context of', human: 'in' },
+            { ai: 'in terms of', human: 'in' },
+            { ai: 'with regard to', human: 'about' },
+            { ai: 'regarding', human: 'about' },
+            { ai: 'concerning', human: 'about' },
+            { ai: 'pertaining to', human: 'about' },
+            { ai: 'notwithstanding', human: 'despite' },
+            { ai: 'nevertheless', human: 'but' },
+            { ai: 'nonetheless', human: 'but' },
+            { ai: 'however', human: 'but' },
+            { ai: 'conversely', human: 'but' },
+            { ai: 'on the other hand', human: 'but' },
+            { ai: 'in contrast', human: 'but' },
+            { ai: 'whereas', human: 'while' },
+            { ai: 'thus', human: 'so' },
+            { ai: 'therefore', human: 'so' },
+            { ai: 'hence', human: 'so' },
+            { ai: 'consequently', human: 'so' },
+            { ai: 'as a result', human: 'so' },
+            { ai: 'accordingly', human: 'so' },
+            { ai: 'subsequently', human: 'then' },
+            { ai: 'thereafter', human: 'then' },
+            { ai: 'previously', human: 'before' },
+            { ai: 'aforementioned', human: 'that' },
+            { ai: 'aforesaid', human: 'that' },
+            { ai: 'the former', human: 'the first' },
+            { ai: 'the latter', human: 'the second' },
+            { ai: 'respectively', human: 'each' },
+            { ai: 'collectively', human: 'together' },
+            { ai: 'individually', human: 'each' },
+            { ai: 'mutually', human: 'both' },
+            { ai: 'reciprocally', human: 'both' },
+            { ai: 'synergistically', human: 'together' },
+            { ai: 'meticulously', human: 'carefully' },
+            { ai: 'rigorously', human: 'strictly' },
+            { ai: 'stringently', human: 'strictly' },
+            { ai: 'diligently', human: 'carefully' },
+            { ai: 'scrutinize', human: 'check' },
+            { ai: 'examine', human: 'check' },
+            { ai: 'assess', human: 'check' },
+            { ai: 'evaluate', human: 'check' },
+            { ai: 'appraise', human: 'check' },
+            { ai: 'ascertain', human: 'find' },
+            { ai: 'determine', human: 'find' },
+            { ai: 'identify', human: 'find' },
+            { ai: 'pinpoint', human: 'find' },
+            { ai: 'discern', human: 'see' },
+            { ai: 'perceive', human: 'see' },
+            { ai: 'recognize', human: 'see' },
+            { ai: 'comprehend', human: 'understand' },
+            { ai: 'grasp', human: 'understand' },
+            { ai: 'fathom', human: 'understand' },
+            { ai: 'conceive', human: 'think' },
+            { ai: 'envision', human: 'imagine' },
+            { ai: 'contemplate', human: 'think' },
+            { ai: 'ponder', human: 'think' },
+            { ai: 'reflect', human: 'think' },
+            { ai: 'deliberate', human: 'think' },
+            { ai: 'muse', human: 'think' },
+            { ai: 'ruminate', human: 'think' },
+            { ai: 'meditate', human: 'think' },
+            { ai: 'cogitate', human: 'think' },
+            { ai: 'speculate', human: 'guess' },
+            { ai: 'postulate', human: 'guess' },
+            { ai: 'hypothesize', human: 'guess' },
+            { ai: 'theorize', human: 'guess' },
+            { ai: 'conjecture', human: 'guess' },
+            { ai: 'surmise', human: 'guess' },
+            { ai: 'presume', human: 'assume' },
+            { ai: 'suppose', human: 'assume' },
+            { ai: 'infer', human: 'guess' },
+            { ai: 'deduce', human: 'figure' },
+            { ai: 'extrapolate', human: 'guess' },
+            { ai: 'extrapolating', human: 'guessing' },
+            { ai: 'extrapolated', human: 'guessed' },
+            { ai: 'implement', human: 'do' },
+            { ai: 'implementing', human: 'doing' },
+            { ai: 'implementation', human: 'doing' },
+            { ai: 'optimize', human: 'improve' },
+            { ai: 'optimizing', human: 'improving' },
+            { ai: 'enhance', human: 'improve' },
+            { ai: 'enhancing', human: 'improving' },
+            { ai: 'augment', human: 'add' },
+            { ai: 'augmenting', human: 'adding' },
+            { ai: 'streamline', human: 'simplify' },
+            { ai: 'streamlining', human: 'simplifying' },
+            { ai: 'expedite', human: 'speed up' },
+            { ai: 'expediting', human: 'speeding up' },
+            { ai: 'ameliorate', human: 'improve' },
+            { ai: 'ameliorating', human: 'improving' },
+            { ai: 'mitigate', human: 'reduce' },
+            { ai: 'mitigating', human: 'reducing' },
+            { ai: 'remediate', human: 'fix' },
+            { ai: 'remediating', human: 'fixing' },
+            { ai: 'rectify', human: 'fix' },
+            { ai: 'rectifying', human: 'fixing' },
+            { ai: 'alleviate', human: 'ease' },
+            { ai: 'alleviating', human: 'easing' },
+            { ai: 'bolster', human: 'strengthen' },
+            { ai: 'bolstering', human: 'strengthening' },
+            { ai: 'fortify', human: 'strengthen' },
+            { ai: 'fortifying', human: 'strengthening' },
+            { ai: 'reinforce', human: 'strengthen' },
+            { ai: 'reinforcing', human: 'strengthening' },
+            { ai: 'consolidate', human: 'combine' },
+            { ai: 'consolidating', human: 'combining' },
+            { ai: 'synthesize', human: 'combine' },
+            { ai: 'synthesizing', human: 'combining' },
+            { ai: 'integrate', human: 'combine' },
+            { ai: 'integrating', human: 'combining' },
+            { ai: 'embed', human: 'put' },
+            { ai: 'embedding', human: 'putting' },
+            { ai: 'incorporate', human: 'include' },
+            { ai: 'incorporating', human: 'including' },
+            { ai: 'encompass', human: 'include' },
+            { ai: 'encompassing', human: 'including' },
+            { ai: 'encapsulate', human: 'capture' },
+            { ai: 'encapsulating', human: 'capturing' },
+            { ai: 'epitomize', human: 'show' },
+            { ai: 'epitomizing', human: 'showing' },
+            { ai: 'embody', human: 'show' },
+            { ai: 'embodying', human: 'showing' },
+            { ai: 'personify', human: 'show' },
+            { ai: 'personifying', human: 'showing' },
+            { ai: 'symbolize', human: 'show' },
+            { ai: 'symbolizing', human: 'showing' },
+            { ai: 'signify', human: 'show' },
+            { ai: 'signifying', human: 'showing' },
+            { ai: 'denote', human: 'show' },
+            { ai: 'denoting', human: 'showing' },
+            { ai: 'connote', human: 'suggest' },
+            { ai: 'connoting', human: 'suggesting' },
+            { ai: 'imply', human: 'suggest' },
+            { ai: 'implying', human: 'suggesting' },
+            { ai: 'allude', human: 'hint' },
+            { ai: 'alluding', human: 'hinting' },
+            { ai: 'intimate', human: 'hint' },
+            { ai: 'intimating', human: 'hinting' },
+            { ai: 'insinuate', human: 'hint' },
+            { ai: 'insinuating', human: 'hinting' }
+        ];
+
+        function patternScan(text) {
+            const findings = [];
+            const words = text.toLowerCase().split(/\s+/);
+            const wordCount = words.length;
+            
+            for (const pattern of AI_PATTERNS) {
+                if (pattern.type === 'word_list' && pattern.patterns) {
+                    const matches = [];
+                    
+                    for (const word of pattern.patterns) {
+                        const regex = new RegExp(`\\b${word}\\b`, 'gi');
+                        const wordMatches = text.match(regex);
+                        if (wordMatches) {
+                            matches.push(...wordMatches);
+                        }
+                    }
+                    
+                    if (matches.length > 0) {
+                        const maxAllowed = pattern.maxAllowed || 0;
+                        const severity = matches.length > maxAllowed * 2 
+                            ? 'high' 
+                            : matches.length > maxAllowed 
+                                ? 'medium' 
+                                : 'low';
+                        
+                        findings.push({
+                            category: pattern.category,
+                            description: pattern.description,
+                            severity,
+                            matches: [...new Set(matches)],
+                            count: matches.length
+                        });
+                    }
+                } else if (pattern.type === 'regex' && pattern.regex) {
+                    const matches = text.match(pattern.regex);
+                    if (matches && matches.length > (pattern.threshold || 0)) {
+                        findings.push({
+                            category: pattern.category,
+                            description: pattern.description,
+                            severity: pattern.severity,
+                            matches: matches.slice(0, 10),
+                            count: matches.length
+                        });
+                    }
+                } else if (pattern.type === 'metric') {
+                    if (pattern.category === 'perfect_grammar') {
+                        const contractionCount = (text.match(/\b\w+n't\b/gi) || []).length;
+                        const grammarScore = 1 - (contractionCount / wordCount);
+                        
+                        if (grammarScore > (pattern.threshold || 0.95)) {
+                            findings.push({
+                                category: pattern.category,
+                                description: pattern.description,
+                                severity: 'low',
+                                matches: ['No contractions detected'],
+                                count: Math.round(grammarScore * 100)
+                            });
+                        }
+                    } else if (pattern.category === 'repetitive_structure') {
+                        const sentences = text.split(/[.!?]+/).filter(s => s.trim().length > 0);
+                        const starters = sentences.map(s => {
+                            const words = s.trim().split(/\s+/);
+                            return words[0]?.toLowerCase() || '';
+                        });
+                        
+                        const uniqueStarters = new Set(starters).size;
+                        const variety = uniqueStarters / starters.length;
+                        
+                        if (variety < (pattern.threshold || 0.4)) {
+                            findings.push({
+                                category: pattern.category,
+                                description: pattern.description,
+                                severity: 'medium',
+                                matches: starters.slice(0, 5),
+                                count: Math.round((1 - variety) * 100)
+                            });
+                        }
+                    } else if (pattern.category === 'uniform_paragraphs') {
+                        const paragraphs = text.split(/\n\n+/).filter(p => p.trim().length > 0);
+                        if (paragraphs.length > 2) {
+                            const lengths = paragraphs.map(p => p.split(/\s+/).length);
+                            const avg = lengths.reduce((a, b) => a + b, 0) / lengths.length;
+                            const variance = lengths.reduce((sum, len) => sum + Math.pow(len - avg, 2), 0) / lengths.length;
+                            const cv = Math.sqrt(variance) / avg;
+                            
+                            if (cv < (pattern.threshold || 0.25)) {
+                                findings.push({
+                                    category: pattern.category,
+                                    description: pattern.description,
+                                    severity: 'low',
+                                    matches: lengths.map(l => `${l} words`),
+                                    count: Math.round(cv * 100)
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            
+            return findings.sort((a, b) => {
+                const severityOrder = { critical: 4, high: 3, medium: 2, low: 1 };
+                return severityOrder[b.severity] - severityOrder[a.severity];
+            });
+        }
+
+        function calculateScore(findings) {
+            const severityWeights = { critical: 25, high: 15, medium: 8, low: 3 };
+            let totalPenalty = 0;
+            
+            for (const finding of findings) {
+                totalPenalty += severityWeights[finding.severity] * Math.min(finding.count, 10);
+            }
+            
+            return Math.max(0, Math.min(100, 100 - totalPenalty));
+        }
+
+        function applyReplacements(text) {
+            let result = text;
+            const changes = [];
+            
+            const sorted = [...REPLACEMENT_TABLE].sort((a, b) => b.ai.length - a.ai.length);
+            
+            for (const entry of sorted) {
+                const regex = new RegExp(`\\b${entry.ai}\\b`, 'gi');
+                const matches = result.match(regex);
+                
+                if (matches) {
+                    result = result.replace(regex, entry.human);
+                    changes.push({
+                        original: entry.ai,
+                        replacement: entry.human,
+                        count: matches.length
+                    });
+                }
+            }
+            
+            return { text: result, changes };
+        }
+        
+        // ==================== UI LOGIC ====================
+        
+        const input = document.getElementById('input');
+        const wordCount = document.getElementById('wordCount');
+        const patternCount = document.getElementById('patternCount');
+        const aiWordCount = document.getElementById('aiWordCount');
+        const loading = document.getElementById('loading');
+        const auditBtn = document.getElementById('auditBtn');
+        
+        input.addEventListener('input', () => {
+            const text = input.value;
+            const count = text.split(/\s+/).filter(w => w.length > 0).length;
+            wordCount.textContent = count;
+            
+            // Real-time preview
+            const findings = text.length > 20 ? patternScan(text) : [];
+            const aiWords = findings.filter(f => f.category === 'ai_fillers').reduce((sum, f) => sum + f.count, 0);
+            patternCount.textContent = findings.length + ' patterns';
+            aiWordCount.textContent = aiWords + ' AI words';
+        });
+        
+        function loadSample() {
+            const sample = `In today's world, it is important to note that artificial intelligence has become a pivotal technology. Furthermore, businesses must leverage these tools to stay competitive. The landscape of digital innovation is truly multifaceted, and companies need to navigate these complexities carefully.
+
+Moreover, it is crucial to understand that implementing robust AI solutions requires a comprehensive approach. Organizations should strive to cultivate a culture of innovation while simultaneously optimizing their existing workflows.
+
+In conclusion, we must acknowledge that the future of work will be fundamentally altered by these technologies. Companies that fail to adapt will find themselves at a significant disadvantage.`;
+            input.value = sample;
+            input.dispatchEvent(new Event('input'));
+            showToast('Sample loaded! Click "Audit Text" to analyze');
+        }
+        
+        function clearText() {
+            input.value = '';
+            input.dispatchEvent(new Event('input'));
+            document.getElementById('results').classList.add('hidden');
+        }
+        
+        function runAudit() {
+            const text = input.value;
+            if (!text.trim()) {
+                showToast('Please paste some text first');
+                input.focus();
+                return;
+            }
+            
+            // Show loading
+            loading.classList.add('active');
+            auditBtn.disabled = true;
+            auditBtn.textContent = 'Analyzing...';
+            
+            // Small delay for UI feedback
+            setTimeout(() => {
+                // Pass 1
+                const findings = patternScan(text);
+                const score = calculateScore(findings);
+                
+                // Pass 2
+                const { text: rewritten, changes } = applyReplacements(text);
+                
+                // Pass 3
+                const survivors = patternScan(rewritten);
+                
+                // Display results
+                displayResults(findings, score, changes, rewritten, survivors);
+                
+                // Hide loading
+                loading.classList.remove('active');
+                auditBtn.disabled = false;
+                auditBtn.textContent = 'Audit Text';
+                
+                showToast('Analysis complete!');
+            }, 300);
+        }
+        
+        function displayResults(findings, score, changes, rewritten, survivors) {
+            document.getElementById('results').classList.remove('hidden');
+            
+            // Score
+            document.getElementById('score').textContent = score;
+            document.getElementById('scoreLabel').textContent = 
+                score >= 80 ? 'Likely Human' :
+                score >= 60 ? 'Some AI Patterns' :
+                score >= 40 ? 'Probably AI' : 'Definitely AI';
+            
+            const scoreBar = document.getElementById('scoreBar');
+            scoreBar.style.width = score + '%';
+            scoreBar.style.background = 
+                score >= 80 ? '#22c55e' :
+                score >= 60 ? '#eab308' :
+                score >= 40 ? '#f97316' : '#ef4444';
+            
+            document.getElementById('score').style.color = scoreBar.style.background;
+            
+            // Findings
+            document.getElementById('findingCount').textContent = findings.length;
+            const findingsDiv = document.getElementById('findings');
+            findingsDiv.innerHTML = '';
+            
+            if (findings.length === 0) {
+                findingsDiv.innerHTML = '<div style="padding: 20px; text-align: center; color: #22c55e; font-size: 16px;">\u2705 No AI patterns detected! This looks human-written.</div>';
+            }
+            
+            findings.forEach(f => {
+                const div = document.createElement('div');
+                div.className = 'finding';
+                div.innerHTML = `
+                    <span class="finding-severity severity-${f.severity}">${f.severity}</span>
+                    <div class="finding-content">
+                        <div class="finding-title">${f.category.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}</div>
+                        <div class="finding-desc">${f.description}</div>
+                        <div class="finding-matches">
+                            ${f.matches.slice(0, 5).map(m => `<span class="match-tag">${m}</span>`).join('')}
+                            ${f.matches.length > 5 ? `<span class="match-tag">+${f.matches.length - 5} more</span>` : ''}
+                        </div>
+                        <div style="font-size:12px; color:#999; margin-top:4px;">
+                            ${f.count} instance${f.count !== 1 ? 's' : ''}
+                        </div>
+                    </div>
+                `;
+                findingsDiv.appendChild(div);
+            });
+            
+            // Changes
+            const changesDiv = document.getElementById('changes');
+            document.getElementById('changeCount').textContent = changes.length;
+            
+            if (changes.length > 0) {
+                document.getElementById('changesCard').classList.remove('hidden');
+                changesDiv.innerHTML = '';
+                changes.forEach(c => {
+                    const div = document.createElement('div');
+                    div.className = 'change-item';
+                    div.innerHTML = `
+                        <span class="change-original">${c.original}</span>
+                        <span class="change-arrow">→</span>
+                        <span class="change-new">${c.replacement}</span>
+                        <span class="change-count">${c.count}x</span>
+                    `;
+                    changesDiv.appendChild(div);
+                });
+            } else {
+                document.getElementById('changesCard').classList.add('hidden');
+            }
+            
+            // Rewritten with diff
+            const rewrittenDiv = document.getElementById('rewritten');
+            rewrittenDiv.innerHTML = generateDiff(input.value, rewritten);
+            
+            // Scroll to results
+            document.getElementById('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        
+        function generateDiff(original, rewritten) {
+            // Simple diff: highlight changed words
+            const origWords = original.split(/\s+/);
+            const newWords = rewritten.split(/\s+/);
+            
+            let html = '';
+            let i = 0, j = 0;
+            
+            while (i < origWords.length || j < newWords.length) {
+                if (i < origWords.length && j < newWords.length && origWords[i].toLowerCase() === newWords[j].toLowerCase()) {
+                    html += escapeHtml(newWords[j]) + ' ';
+                    i++;
+                    j++;
+                } else if (i < origWords.length) {
+                    html += '<span class="diff-removed">' + escapeHtml(origWords[i]) + '</span> ';
+                    i++;
+                } else if (j < newWords.length) {
+                    html += '<span class="diff-added">' + escapeHtml(newWords[j]) + '</span> ';
+                    j++;
+                }
+            }
+            
+            return html;
+        }
+        
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+        
+        function copyRewritten() {
+            const text = document.getElementById('rewritten').textContent;
+            navigator.clipboard.writeText(text).then(() => {
+                showToast('Copied to clipboard!');
+            }).catch(() => {
+                // Fallback
+                const textarea = document.createElement('textarea');
+                textarea.value = text;
+                document.body.appendChild(textarea);
+                textarea.select();
+                document.execCommand('copy');
+                document.body.removeChild(textarea);
+                showToast('Copied to clipboard!');
+            });
+        }
+        
+        function downloadRewritten() {
+            const text = document.getElementById('rewritten').textContent;
+            const blob = new Blob([text], { type: 'text/plain' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'rewritten-text.txt';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('Downloaded rewritten-text.txt');
+        }
+        
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.classList.add('show');
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, 2500);
+        }
+    </script>
+</body>
+</html>
